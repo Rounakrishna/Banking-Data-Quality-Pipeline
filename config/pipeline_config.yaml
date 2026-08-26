@@ -1,0 +1,58 @@
+# Central configuration for the Banking Data Quality Pipeline.
+# Keeping these as config (instead of hardcoding in modules) means new
+# critical fields / rules / PII columns can be added without touching code.
+
+paths:
+  raw_transactions: "data/raw/transactions.csv"
+  customer_master: "data/reference/customer_master.csv"
+  account_master: "data/reference/account_master.csv"
+  curated_output: "data/output/curated"
+  quarantine_output: "data/output/quarantine"
+  reconciliation_report: "data/output/reconciliation_report.json"
+
+# Fields that can never be null. Any row failing this check is quarantined
+# with reason_code = NULL_CRITICAL_FIELD.
+critical_fields:
+  - cust_id
+  - acct_no
+  - txn_id
+  - txn_date
+
+# Business key used for deduplication. NOT the full row — two rows with the
+# same business key are the same real-world transaction even if other
+# metadata (e.g. ingestion timestamp) differs.
+dedup_key:
+  - acct_no
+  - txn_id
+  - txn_date
+
+business_rules:
+  # txn_type values for which txn_amt must be > 0
+  positive_amount_types:
+    - DEBIT
+    - CREDIT
+  # transactions dated after today are invalid
+  reject_future_dated: true
+  # no transactions allowed against accounts in these statuses
+  blocked_account_statuses:
+    - CLOSED
+    - FROZEN
+
+referential_integrity:
+  customer_key: cust_id
+  account_key: acct_no
+
+# PII columns and how each should be masked before the curated layer.
+# format_preserving -> keep partial value visible (e.g. last 4 digits)
+# hash              -> irreversible SHA-256, used only for join/match, not display
+pii_masking:
+  acct_no:
+    strategy: format_preserving
+    visible_chars: 4
+  pan_no:
+    strategy: hash
+  mobile_no:
+    strategy: format_preserving
+    visible_chars: 4
+  email:
+    strategy: hash
